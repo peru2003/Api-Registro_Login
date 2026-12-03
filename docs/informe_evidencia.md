@@ -3,114 +3,59 @@
 
 ### Introducción
 
-El presente proyecto desarrolla un servicio web REST para el registro e inicio de sesión de usuarios. La solución permite crear una cuenta, validar las credenciales suministradas y responder con un mensaje de autenticación satisfactoria cuando los datos son correctos. Si las credenciales no coinciden, la API devuelve un error de autenticación.
+Este proyecto implementa una API REST para registrar usuarios, autenticar credenciales y administrar la cuenta autenticada. Los datos de usuario se persisten en MongoDB y las contraseñas se almacenan como hashes bcrypt. El inicio de sesión entrega un JWT que protege las operaciones privadas.
 
 ### Objetivo general
 
-Diseñar y codificar un servicio web para registro y autenticación de usuarios, aplicando principios básicos de construcción de API, validación de datos, seguridad de contraseñas y herramientas de versionamiento.
+Diseñar y codificar un servicio web para registro, autenticación y gestión persistente de usuarios, aplicando validación de datos, almacenamiento seguro de contraseñas, tokens JWT y control de versiones.
 
 ### Objetivos específicos
 
-- Crear un endpoint para registrar usuarios.
-- Crear un endpoint para iniciar sesión.
-- Validar usuario y contraseña.
-- Evitar almacenar contraseñas en texto plano.
-- Generar un token para sesiones autenticadas.
-- Documentar el código mediante comentarios.
-- Utilizar Git para el control de versiones.
+- Crear endpoints para registro e inicio de sesión.
+- Persistir usuarios en una base de datos MongoDB.
+- Validar entradas y evitar nombres de usuario duplicados.
+- Proteger contraseñas con bcrypt y emitir JWT para las sesiones.
+- Consultar, actualizar y eliminar la cuenta del usuario autenticado.
+- Documentar el contrato mediante OpenAPI.
 
 ### Diseño de la solución
 
-La API está construida con Node.js y Express. El registro recibe usuario y contraseña, valida los datos, genera un hash de la contraseña con bcrypt y almacena el usuario en un archivo JSON. El inicio de sesión compara el hash y, si las credenciales son correctas, entrega un token JWT. El servicio de perfil verifica ese token antes de autorizar la respuesta.
+La API está construida con Node.js y Express y usa el controlador oficial de MongoDB para Node.js. Al iniciar, carga la configuración desde `.env`, conecta con la base definida por `MONGODB_URI` y `MONGODB_DB`, y crea un índice único sobre el nombre de usuario normalizado. El servidor solo empieza a escuchar cuando MongoDB está disponible.
 
-El contrato de las rutas, parámetros, cuerpos, respuestas y códigos HTTP se especifica en [`openapi.yaml`](./openapi.yaml). La especificación puede importarse en Swagger Editor o Postman.
+El registro valida los datos, calcula el hash bcrypt y crea un documento en la colección `usuarios`. El inicio de sesión consulta MongoDB, compara el hash y emite un JWT. El middleware valida el token y confirma que la cuenta todavía existe y que la versión del token sigue vigente.
+
+Las rutas de cuenta operan únicamente sobre el ID del token. La consulta devuelve los datos públicos, la actualización permite cambiar el nombre o la contraseña (validando la contraseña actual) y la eliminación exige confirmar la contraseña. Los hashes nunca se devuelven en las respuestas.
 
 ### Endpoints
 
 | Método | Ruta | Función | Respuestas principales |
 |---|---|---|---|
-| GET | `/` | Verificar funcionamiento de la API | `200` |
-| POST | `/api/auth/register` | Registrar usuario | `201`, `400`, `409`, `413`, `500` |
-| POST | `/api/auth/login` | Autenticar usuario y emitir JWT | `200`, `400`, `401`, `413`, `500` |
-| GET | `/api/auth/perfil` | Consultar recurso protegido con `Bearer JWT` | `200`, `401` |
+| GET | `/` | Verificar el servicio y mostrar MongoDB como almacenamiento | `200` |
+| POST | `/api/auth/register` | Crear un usuario persistente | `201`, `400`, `409`, `500` |
+| POST | `/api/auth/login` | Autenticar y emitir JWT | `200`, `400`, `401`, `500` |
+| GET | `/api/auth/perfil` | Consultar perfil autenticado | `200`, `401` |
+| GET | `/api/users/me` | Leer la cuenta propia | `200`, `401` |
+| PUT | `/api/users/me` | Actualizar nombre y/o contraseña propios | `200`, `400`, `401`, `409` |
+| DELETE | `/api/users/me` | Eliminar cuenta propia confirmando contraseña | `200`, `400`, `401` |
 
-Todas las solicitudes de escritura usan `Content-Type: application/json`. Los errores se devuelven como un objeto JSON con la propiedad `error`. En registro el usuario debe tener entre 3 y 30 caracteres; la contraseña requiere al menos 6 caracteres y no puede superar 72 bytes UTF-8.
+Todas las solicitudes con cuerpo usan `Content-Type: application/json`. Las rutas privadas requieren `Authorization: Bearer <jwt>`. La especificación completa se encuentra en [`openapi.yaml`](./openapi.yaml).
 
-### Ejemplo de registro
+### Configuración y persistencia
 
-```json
-{
-  "usuario": "abraham",
-  "contraseña": "123456"
-}
-```
+Se copia `.env.example` a `.env`, se configura una URI de MongoDB local o de Atlas y se define un `JWT_SECRET` aleatorio de al menos 32 bytes. El archivo `.env` se excluye de Git para evitar publicar credenciales. Los datos se guardan en la colección `usuarios`; no se utiliza `data/users.json` ni se migra automáticamente información de archivos anteriores.
 
-### Ejemplo de inicio de sesión correcto
+### Verificación manual sugerida
 
-```json
-{
-  "usuario": "abraham",
-  "contraseña": "123456"
-}
-```
-
-Resultado esperado:
-
-```json
-{
-  "mensaje": "Autenticación satisfactoria.",
-  "usuario": "abraham",
-  "token": "<jwt>"
-}
-```
-
-### Ejemplo de autenticación incorrecta
-
-Si se utiliza una contraseña diferente:
-
-```json
-{
-  "usuario": "abraham",
-  "contraseña": "incorrecta"
-}
-```
-
-Resultado esperado:
-
-```json
-{
-  "error": "Error en la autenticación."
-}
-```
-
-### Versionamiento
-
-El proyecto debe administrarse mediante Git. Se recomienda realizar un commit inicial y posteriormente registrar los cambios relevantes. El repositorio remoto puede alojarse en GitHub.
-
-Comandos:
-
-```bash
-git init
-git add .
-git commit -m "Inicialización API registro login"
-git branch -M main
-git remote add origin URL_DE_TU_REPOSITORIO
-git push -u origin main
-```
-
-### Pruebas
-
-Para la evidencia de funcionamiento se recomienda utilizar Postman o Thunder Client y tomar capturas de:
-
-1. API funcionando.
-2. Registro exitoso.
-3. Registro de usuario existente.
-4. Inicio de sesión exitoso.
-5. Inicio de sesión con contraseña incorrecta.
-6. Acceso al perfil con token.
-7. Acceso al perfil sin token.
-8. Envío de JSON malformado y de campos con tipos no válidos.
+1. Iniciar MongoDB y ejecutar `npm start`.
+2. Consultar `GET /` y confirmar que la API informa `MongoDB`.
+3. Registrar un usuario y verificar que MongoDB conserve el documento.
+4. Intentar registrar el mismo nombre con otra combinación de mayúsculas y validar `409`.
+5. Iniciar sesión y usar el JWT para consultar `GET /api/users/me`.
+6. Actualizar el nombre; volver a consultar y confirmar el cambio persistente.
+7. Cambiar la contraseña y comprobar que se entrega un JWT nuevo y el anterior se invalida.
+8. Eliminar la cuenta con `DELETE /api/users/me` y verificar que la cuenta ya no existe.
+9. Reiniciar la API y comprobar que otros usuarios continúan almacenados en MongoDB.
 
 ### Conclusión
 
-El servicio desarrollado cumple con el caso planteado, ya que permite registrar usuarios y realizar un proceso de autenticación mediante usuario y contraseña. Además, incorpora validaciones, hash de contraseñas, token JWT, especificación OpenAPI y una estructura preparada para trabajar con Git y GitHub. La solución puede ampliarse posteriormente mediante una base de datos y mecanismos adicionales de seguridad.
+La API pasa de una persistencia local simulada a operaciones CRUD persistentes en MongoDB. Las consultas, el registro, la actualización y la eliminación usan la base de datos; la autenticación conserva bcrypt y JWT, con controles para restringir las operaciones a la cuenta autenticada.

@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: API de Registro e Inicio de Sesión
-  version: 1.0.0
+  version: 2.0.0
   description: >-
-    Servicios REST para registrar usuarios, autenticar credenciales y consultar
-    un perfil protegido con token JWT.
+    API REST con persistencia en MongoDB, autenticación JWT y operaciones de
+    cuenta limitadas al usuario autenticado.
 servers:
   - url: http://localhost:3000
     description: Servidor local
@@ -12,7 +12,9 @@ tags:
   - name: Estado
     description: Disponibilidad de la API
   - name: Autenticación
-    description: Registro e inicio de sesión
+    description: Registro, inicio de sesión y perfil
+  - name: Usuarios
+    description: Lectura, actualización y eliminación de la cuenta propia
 paths:
   /:
     get:
@@ -21,7 +23,7 @@ paths:
       operationId: comprobarEstado
       responses:
         "200":
-          description: La API está disponible.
+          description: La API está disponible y conectada a MongoDB.
           content:
             application/json:
               schema:
@@ -29,18 +31,16 @@ paths:
                 properties:
                   mensaje:
                     type: string
-                    example: API de Registro e Inicio de Sesión funcionando correctamente
                   evidencia:
                     type: string
-                    example: GA7-220501096-AA5-EV01
+                  baseDatos:
+                    type: string
+                    example: MongoDB
   /api/auth/register:
     post:
       tags: [Autenticación]
       summary: Registrar un usuario
       operationId: registrarUsuario
-      description: >-
-        Crea una cuenta. El nombre se normaliza quitando espacios al inicio y
-        al final; la comparación de nombres no distingue mayúsculas.
       requestBody:
         required: true
         content:
@@ -52,11 +52,11 @@ paths:
               contraseña: "123456"
       responses:
         "201":
-          description: Usuario registrado.
+          description: Usuario registrado en MongoDB.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UsuarioRegistrado"
+                $ref: "#/components/schemas/RegistroRespuesta"
         "400":
           description: Cuerpo, usuario o contraseña inválidos.
           content:
@@ -70,7 +70,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "413":
-          description: El cuerpo de la solicitud supera el tamaño permitido.
+          description: El cuerpo supera el tamaño permitido.
           content:
             application/json:
               schema:
@@ -97,25 +97,19 @@ paths:
               contraseña: "123456"
       responses:
         "200":
-          description: Credenciales válidas; se devuelve un JWT con vigencia de una hora.
+          description: Credenciales válidas; devuelve un JWT de una hora.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Sesion"
         "400":
-          description: Cuerpo o campos requeridos inválidos.
+          description: Cuerpo o campos inválidos.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
           description: Usuario o contraseña incorrectos.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "413":
-          description: El cuerpo de la solicitud supera el tamaño permitido.
           content:
             application/json:
               schema:
@@ -135,19 +129,105 @@ paths:
         - bearerAuth: []
       responses:
         "200":
-          description: Token válido; acceso autorizado.
+          description: Perfil leído desde MongoDB.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Perfil"
         "401":
-          description: No se envió un token válido o este expiró.
+          description: Token ausente, inválido, expirado o revocado.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "500":
-          description: Error interno del servidor.
+  /api/users/me:
+    get:
+      tags: [Usuarios]
+      summary: Consultar los datos de la propia cuenta
+      operationId: consultarMiCuenta
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Datos de la cuenta, sin hash de contraseña.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Usuario"
+        "401":
+          description: Token ausente, inválido, expirado o revocado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags: [Usuarios]
+      summary: Actualizar el usuario o la contraseña de la propia cuenta
+      operationId: actualizarMiCuenta
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActualizacionCuenta"
+      responses:
+        "200":
+          description: Datos actualizados; al cambiar la contraseña incluye un JWT nuevo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActualizacionRespuesta"
+        "400":
+          description: Campos inválidos o sin cambios.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Token inválido o contraseña actual incorrecta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: El nuevo nombre de usuario ya existe.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Usuarios]
+      summary: Eliminar la propia cuenta
+      operationId: eliminarMiCuenta
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmacionContraseña"
+      responses:
+        "200":
+          description: Cuenta eliminada de MongoDB.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mensaje]
+                properties:
+                  mensaje:
+                    type: string
+        "400":
+          description: Falta la contraseña actual.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Token inválido o contraseña actual incorrecta.
           content:
             application/json:
               schema:
@@ -183,9 +263,7 @@ components:
               maxLength: 30
             contraseña:
               minLength: 6
-              description: Máximo 72 bytes UTF-8.
-      description: El usuario se compara sin distinguir mayúsculas y se recortan sus espacios externos.
-    UsuarioRegistrado:
+    RegistroRespuesta:
       type: object
       required: [mensaje, usuario]
       properties:
@@ -218,10 +296,60 @@ components:
         usuario:
           type: string
           example: abraham
+    Usuario:
+      type: object
+      required: [id, usuario, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          example: 665f4a890fd93f6287c04b11
+        usuario:
+          type: string
+          example: abraham
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ActualizacionCuenta:
+      type: object
+      minProperties: 1
+      properties:
+        usuario:
+          type: string
+          minLength: 3
+          maxLength: 30
+        contraseñaActual:
+          type: string
+          writeOnly: true
+        nuevaContraseña:
+          type: string
+          minLength: 6
+          writeOnly: true
+          description: Máximo 72 bytes UTF-8.
+    ActualizacionRespuesta:
+      type: object
+      required: [mensaje, usuario]
+      properties:
+        mensaje:
+          type: string
+          example: Datos actualizados correctamente.
+        usuario:
+          $ref: "#/components/schemas/Usuario"
+        token:
+          type: string
+          description: Se incluye solo cuando se cambia la contraseña.
+    ConfirmacionContraseña:
+      type: object
+      required: [contraseñaActual]
+      properties:
+        contraseñaActual:
+          type: string
+          writeOnly: true
     Error:
       type: object
       required: [error]
       properties:
         error:
           type: string
-          example: El usuario y la contraseña son obligatorios y deben ser texto.

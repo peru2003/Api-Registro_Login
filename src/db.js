@@ -1,24 +1,42 @@
-// Módulo sencillo de persistencia usando un archivo JSON.
-// En un proyecto productivo se recomienda utilizar una base de datos.
-const fs = require("fs");
-const path = require("path");
+const { MongoClient } = require("mongodb");
 
-const dataDir = path.join(__dirname, "..", "data");
-const file = path.join(dataDir, "users.json");
+let client;
+let usuarios;
 
-function ensureDatabase() {
-  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-  if (!fs.existsSync(file)) fs.writeFileSync(file, "[]", "utf8");
+async function connectDatabase() {
+  const uri = process.env.MONGODB_URI;
+  const databaseName = process.env.MONGODB_DB || "api_registro_login";
+
+  if (!uri) {
+    throw new Error("Falta configurar MONGODB_URI en el archivo .env.");
+  }
+
+  client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+  await client.connect();
+
+  usuarios = client.db(databaseName).collection("usuarios");
+  await usuarios.createIndex(
+    { usuarioNormalizado: 1 },
+    { unique: true, name: "usuario_normalizado_unico" },
+  );
+
+  return usuarios;
 }
 
-function getUsers() {
-  ensureDatabase();
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+function getUsersCollection() {
+  if (!usuarios) {
+    throw new Error("La conexión a MongoDB todavía no está disponible.");
+  }
+
+  return usuarios;
 }
 
-function saveUsers(users) {
-  ensureDatabase();
-  fs.writeFileSync(file, JSON.stringify(users, null, 2), "utf8");
+async function closeDatabase() {
+  if (client) {
+    await client.close();
+    client = undefined;
+    usuarios = undefined;
+  }
 }
 
-module.exports = { getUsers, saveUsers };
+module.exports = { connectDatabase, getUsersCollection, closeDatabase };
