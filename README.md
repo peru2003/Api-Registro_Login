@@ -104,7 +104,13 @@ Cuando se cambia la contraseña, la API devuelve un JWT nuevo e invalida los tok
 
 Los usuarios se guardan en la colección `usuarios` de la base indicada por `MONGODB_DB`. El registro inserta documentos, el inicio de sesión y la consulta leen desde MongoDB, la actualización modifica el documento y la eliminación lo borra. El índice único de `usuarioNormalizado` evita duplicados y protege también frente a solicitudes concurrentes.
 
-El antiguo `data/users.example.json` queda como archivo ilustrativo; la API ya no lee ni escribe usuarios en archivos JSON. No se incluye una migración automática de datos previos.
+El antiguo `data/users.example.json` queda como archivo ilustrativo; la API ya no lee ni escribe usuarios en archivos JSON. Si tienes registros previos en `data/users.json`, cópialo a esa ruta local (está excluida de Git) y ejecuta `npm run migrate:json-users`. El script conserva el nombre y el hash bcrypt, omite los usuarios que ya existan y no copia el archivo al repositorio.
+
+## Pruebas CRUD con Postman
+
+La colección portable está en [`postman/collections/api-registro-login-crud.postman_collection.json`](./postman/collections/api-registro-login-crud.postman_collection.json). Usa un usuario temporal generado al iniciar la colección y cubre registro, duplicado, inicio de sesión, consulta de perfil, actualización de nombre y contraseña y eliminación. La última solicitud confirma que el token queda invalidado y limpia las variables de prueba.
+
+Mantén la API ejecutándose con `npm start` y elige `Import` en Postman para cargar la colección. No importa datos del ZIP ni contiene usuarios o contraseñas reales.
 
 ## Estructura
 

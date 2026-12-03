@@ -1,4 +1,4 @@
-# Evidencia GA7-220501096-AA5-EV01
+# Evidencia GA7-220501096-AA5-EV02
 ## Diseño y desarrollo de servicios web - caso
 
 ### Introducción
@@ -42,7 +42,13 @@ Todas las solicitudes con cuerpo usan `Content-Type: application/json`. Las ruta
 
 ### Configuración y persistencia
 
-Se copia `.env.example` a `.env`, se configura una URI de MongoDB local o de Atlas y se define un `JWT_SECRET` aleatorio de al menos 32 bytes. El archivo `.env` se excluye de Git para evitar publicar credenciales. Los datos se guardan en la colección `usuarios`; no se utiliza `data/users.json` ni se migra automáticamente información de archivos anteriores.
+Se copia `.env.example` a `.env`, se configura una URI de MongoDB local o de Atlas y se define un `JWT_SECRET` aleatorio de al menos 32 bytes. El archivo `.env` se excluye de Git para evitar publicar credenciales. Los datos se guardan en la colección `usuarios`; la API no lee ni escribe `data/users.json`. Para conservar datos previos, `npm run migrate:json-users` importa explícitamente un `data/users.json` local, valida los hashes bcrypt y omite las cuentas ya existentes. El archivo JSON se mantiene excluido de Git.
+
+### Verificación CRUD y Postman
+
+La colección portable [`postman/collections/api-registro-login-crud.postman_collection.json`](../postman/collections/api-registro-login-crud.postman_collection.json) incluye un usuario temporal generado por ejecución y pruebas de registro, duplicado, inicio de sesión, perfil, lectura, actualización de nombre, cambio de contraseña, revocación de token y eliminación. Se importa desde Postman con **Import** y se ejecuta con la API en `http://127.0.0.1:3000`. Al completar el flujo, la cuenta temporal se elimina y las variables generadas se limpian.
+
+En la validación local de esta entrega, MongoDB respondió como base activa. Se comprobaron registro (`201`), duplicado (`409`), inicio de sesión y consultas (`200`), cambio de nombre y contraseña (`200`), rechazo de la contraseña anterior y revocación de tokens (`401`), eliminación (`200`) y rechazo del token después de eliminar la cuenta (`401`).
 
 ### Verificación manual sugerida
 

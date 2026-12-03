@@ -1,0 +1,103 @@
+{
+  "info": {
+    "name": "API Registro Login - CRUD persistente",
+    "description": "Flujo local de Postman para comprobar registro, lectura, actualización y eliminación en MongoDB. Cada ejecución genera una cuenta temporal y la elimina al finalizar.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:3000" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get('qaSuffix')) {",
+          "  const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);",
+          "  pm.collectionVariables.set('qaSuffix', suffix);",
+          "  pm.collectionVariables.set('testUser', 'qa_' + suffix);",
+          "  pm.collectionVariables.set('updatedUser', 'qa_updated_' + suffix);",
+          "  pm.collectionVariables.set('testPassword', 'Temp-' + suffix + '-Aa1!');",
+          "  pm.collectionVariables.set('newPassword', 'Updated-' + suffix + '-Bb2!');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Confirmar conexión con MongoDB",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Servicio disponible', function () { pm.response.to.have.status(200); });", "pm.test('Persistencia configurada en MongoDB', function () { pm.expect(pm.response.json().baseDatos).to.eql('MongoDB'); });"] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/" }
+    },
+    {
+      "name": "01 - Registrar usuario temporal",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Registro responde 201', function () { pm.response.to.have.status(201); });", "pm.test('Devuelve el usuario creado', function () { pm.expect(pm.response.json().usuario).to.eql(pm.collectionVariables.get('testUser')); });"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{testUser}}\",\n  \"contraseña\": \"{{testPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/register" }
+    },
+    {
+      "name": "02 - Rechazar usuario duplicado",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Duplicado responde 409', function () { pm.response.to.have.status(409); });"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{testUser}}\",\n  \"contraseña\": \"{{testPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/register" }
+    },
+    {
+      "name": "03 - Iniciar sesión",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Inicio de sesión responde 200', function () { pm.response.to.have.status(200); });", "pm.collectionVariables.set('token', pm.response.json().token);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{testUser}}\",\n  \"contraseña\": \"{{testPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" }
+    },
+    {
+      "name": "04 - Consultar perfil",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Perfil protegido responde 200', function () { pm.response.to.have.status(200); });", "pm.test('El perfil corresponde al usuario', function () { pm.expect(pm.response.json().usuario).to.eql(pm.collectionVariables.get('testUser')); });"] } }],
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auth/perfil" }
+    },
+    {
+      "name": "05 - Leer cuenta desde MongoDB",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Consulta responde 200', function () { pm.response.to.have.status(200); });", "pm.test('Devuelve el identificador y usuario', function () { const body = pm.response.json(); pm.expect(body.id).to.be.a('string'); pm.expect(body.usuario).to.eql(pm.collectionVariables.get('testUser')); });"] } }],
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me" }
+    },
+    {
+      "name": "06 - Actualizar nombre de usuario",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Actualización responde 200', function () { pm.response.to.have.status(200); });", "pm.test('MongoDB devuelve el nuevo usuario', function () { pm.expect(pm.response.json().usuario.usuario).to.eql(pm.collectionVariables.get('updatedUser')); });"] } }],
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{updatedUser}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me" }
+    },
+    {
+      "name": "07 - Iniciar sesión con el nombre actualizado",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('El nuevo nombre permite iniciar sesión', function () { pm.response.to.have.status(200); });", "pm.collectionVariables.set('token', pm.response.json().token);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{updatedUser}}\",\n  \"contraseña\": \"{{testPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" }
+    },
+    {
+      "name": "08 - Actualizar contraseña",
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('previousToken', pm.collectionVariables.get('token'));"] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Cambio de contraseña responde 200', function () { pm.response.to.have.status(200); });", "pm.test('Devuelve un token nuevo', function () { pm.expect(pm.response.json().token).to.be.a('string'); });", "pm.collectionVariables.set('token', pm.response.json().token);"] } }
+      ],
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"contraseñaActual\": \"{{testPassword}}\",\n  \"nuevaContraseña\": \"{{newPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me" }
+    },
+    {
+      "name": "09 - Revocar token anterior",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('El token anterior queda revocado', function () { pm.response.to.have.status(401); });"] } }],
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{previousToken}}" }], "url": "{{baseUrl}}/api/users/me" }
+    },
+    {
+      "name": "10 - Rechazar contraseña anterior",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('La contraseña anterior responde 401', function () { pm.response.to.have.status(401); });"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{updatedUser}}\",\n  \"contraseña\": \"{{testPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" }
+    },
+    {
+      "name": "11 - Iniciar sesión con contraseña nueva",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('La contraseña nueva permite iniciar sesión', function () { pm.response.to.have.status(200); });", "pm.collectionVariables.set('token', pm.response.json().token);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{updatedUser}}\",\n  \"contraseña\": \"{{newPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" }
+    },
+    {
+      "name": "12 - Eliminar cuenta temporal",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Eliminación responde 200', function () { pm.response.to.have.status(200); });"] } }],
+      "request": { "method": "DELETE", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"contraseñaActual\": \"{{newPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/me" }
+    },
+    {
+      "name": "13 - Confirmar eliminación y limpiar variables",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('La cuenta eliminada ya no acepta el token', function () { pm.response.to.have.status(401); });", "['qaSuffix', 'testUser', 'updatedUser', 'testPassword', 'newPassword', 'token', 'previousToken'].forEach(function (key) { pm.collectionVariables.unset(key); });"] } }],
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/users/me" }
+    }
+  ]
+}
